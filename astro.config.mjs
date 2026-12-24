@@ -3,6 +3,8 @@ import mdx from "@astrojs/mdx";
 import sitemap from "@astrojs/sitemap";
 import tailwind from "@astrojs/tailwind";
 import vue from "@astrojs/vue";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
 
 function rehypeLazyImages() {
   return function(tree) {
@@ -21,7 +23,8 @@ export default defineConfig({
   site: "https://marios.istos.dev",
   integrations: [mdx(), sitemap(), tailwind(), vue()],
   markdown: {
-    rehypePlugins: [rehypeLazyImages],
+    remarkPlugins: [[remarkMath, { singleDollarTextMath: false }]],
+    rehypePlugins: [rehypeKatex, rehypeLazyImages],
   },
   vite: {
     resolve: {
