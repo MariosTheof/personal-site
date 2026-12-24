@@ -71,3 +71,7 @@ html #back-to-top {
 html.scrolled #back-to-top {
   @apply opacity-100 pointer-events-auto;
 }
+
+article .katex-display {
+  @apply overflow-x-auto overflow-y-hidden py-1;
+}

@@ -1,0 +1,149 @@
+---
+title: "Measuring the Earth with ping"
+description: "How to estimate the size of the Earth from network delays: the formulas, the commands with their output, and maps of where the cables go."
+date: "2026-12-24"
+---
+
+import "katex/dist/katex.min.css";
+import MapAthensSingapore from "@components/MapAthensSingapore.astro";
+import MapCapeTownSaoPaulo from "@components/MapCapeTownSaoPaulo.astro";
+
+More than 2,200 years ago, [Eratosthenes measured the Earth](https://en.wikipedia.org/wiki/Earth%27s_circumference) with two numbers. A noon shadow in Alexandria gave him the angle between that city and Syene, a fiftieth of a circle. He also had the distance between them on the ground, so he multiplied it by fifty.
+
+You can do the same sum with `ping`. The angle comes from the coordinates of two cities, and the distance from how long a signal takes to travel between them. My best answer is 45,100 km. The real one is about 40,000.
+
+The coordinates don't give the answer away. Latitude and longitude are angles, so they would be the same numbers on a planet of any size.
+
+## From time to distance
+
+This is a ping from Amazon's data centre in Sydney to the one in Oregon. I don't have a server in Sydney, so I used [Globalping](https://globalping.io), which runs the command for you on machines around the world.
+
+```text
+$ globalping ping dynamodb.us-west-2.amazonaws.com from aws-ap-southeast-2 --packets 16
+...
+16 packets transmitted, 16 received, 0% packet loss, time 7509ms
+rtt min/avg/max/mdev = 138.585/140.807/168.968/7.293 ms
+```
+
+The number to use is the first one, the minimum of 138.6 ms. The slower packets waited in a queue somewhere, and waiting tells you nothing about distance.
+
+The signal is light inside a glass fibre. In a vacuum light covers 299,792 km a second. Glass slows it down by a factor called the refractive index, which is 1.468 in [Corning's data sheet](https://www.corning.com/media/worldwide/coc/documents/Fiber/product-information-sheets/PI-1424-AEN.pdf) for its standard fibre:
+
+$$
+v = \frac{c}{n} = \frac{299{,}792}{1.468} \approx 204{,}200\ \text{km/s}
+$$
+
+A ping measures the trip there and back, so the one-way distance uses half the time:
+
+$$
+d = v \cdot \frac{t}{2} = 204{,}200 \times \frac{0.1386}{2} \approx 14{,}150\ \text{km}
+$$
+
+In other words, a millisecond of ping is at most 102 km of cable. I say "at most" because the routers along the way use up some of the time too.
+
+## From distance to a planet
+
+Next is the angle $$\theta$$ between Sydney and Oregon, as seen from the centre of the Earth. With latitude $$\varphi$$ and longitude $$\lambda$$:
+
+$$
+\cos\theta = \sin\varphi_1 \sin\varphi_2 + \cos\varphi_1 \cos\varphi_2 \cos(\lambda_1 - \lambda_2)
+$$
+
+Sydney is at 33.9° south, 151.2° east. Amazon's Oregon data centres are around 45.8° north, 119.7° west. That gives 113°. If 113° of the circle is 14,150 km long, all 360° of it is:
+
+$$
+C = d \cdot \frac{360^\circ}{\theta} = 14{,}150 \times \frac{360}{113} \approx 45{,}100\ \text{km}
+$$
+
+The average circumference is 40,030 km, so I'm 13% over. Amazon only says roughly where its data centres are, but that moves the result by about 1%.
+
+The error always goes the same way. No cable between two cities is shorter than the straight line over the ground, so every pair gives a planet that's too big, and the smallest answer is the best one.
+
+I chose Sydney and Oregon because they win. [CloudPing](https://www.cloudping.co) publishes the delay between every pair of Amazon regions. I put 496 pairs through the formula and this one came out lowest. Half of them gave more than 70,000 km.
+
+## From my desk
+
+From Athens I can only measure lines that start in Athens. My best one goes to Virginia:
+
+```text
+$ ping -c 10 dynamodb.us-east-1.amazonaws.com
+...
+10 packets transmitted, 10 received, 0% packet loss, time 9010ms
+rtt min/avg/max/mdev = 133.195/133.861/134.558/0.436 ms
+```
+
+Virginia is 74.5° away, so that's a planet of 65,700 km. To try every region at once I wrote a small script, [earth.py](/measuring-the-earth/earth.py). It needs only Python, and you give it your own latitude and longitude. It times how long a connection takes to open, which is also one trip there and back, because sending a real ping from Python usually needs admin rights.
+
+```text
+$ python3 earth.py 37.98 23.73
+               round trip    angle  fibre at most  Earth at most
+Virginia         133.0 ms    74.5°      13,584 km      65,678 km
+Ohio             146.2 ms    77.2°      14,933 km      69,644 km
+Queretaro        197.1 ms   101.4°      20,123 km      71,452 km
+Sydney           277.6 ms   137.8°      28,341 km      74,022 km
+Singapore        166.2 ms    81.4°      16,971 km      75,103 km
+...
+Hyderabad        193.2 ms    51.8°      19,728 km     137,013 km
+Mumbai           192.3 ms    46.5°      19,633 km     151,992 km
+UAE              133.4 ms    29.5°      13,618 km     165,972 km
+Tel Aviv          69.8 ms    10.8°       7,125 km     237,695 km
+```
+
+Tel Aviv is 1,200 km from Athens, and the signal had time to cover 7,125. Mumbai is much closer to me than Singapore, and Singapore still answered first.
+
+## The routes
+
+`traceroute` lists the routers a packet passes through, and their names often contain a city or an airport code. Here is Athens to Singapore. I cut the first eight lines, which are my own network and my provider's.
+
+```text
+$ traceroute -q 1 -w 1 -m 20 dynamodb.ap-southeast-1.amazonaws.com
+...
+ 9  rs-bg-ne-r-1-be3.ug.network (185.18.12.10)  47.162 ms
+10  *
+11  port-channel3281.ccr92.mil02.atlas.cogentco.com (154.54.39.102)  54.649 ms
+12  be5889.ccr32.mrs02.atlas.cogentco.com (154.54.60.130)  55.999 ms
+13  be9043.ccr81.sin01.atlas.cogentco.com (154.54.92.94)  197.294 ms
+14  be3529.rcr51.sin02.atlas.cogentco.com (154.54.92.69)  193.219 ms
+...
+```
+
+`mil02` is Milan, `mrs02` is Marseille and `sin01` is Singapore. I read `rs-bg` as Belgrade, Serbia.
+
+<MapAthensSingapore>
+Athens to Singapore. The solid blue line joins the cities in the router names. The dotted part is a sea cable that traceroute can't see, so I drew the usual way through Egypt and the Red Sea.
+</MapAthensSingapore>
+
+Athens is 9,046 km from Singapore. Marseille is 10,583. After crossing half of Europe, the packet is 1,500 km further from Singapore than when it started.
+
+Cape Town to São Paulo is worse:
+
+```text
+$ globalping ping dynamodb.sa-east-1.amazonaws.com from aws-af-south-1 --packets 16
+...
+16 packets transmitted, 16 received, 0% packet loss, time 7508ms
+rtt min/avg/max/mdev = 338.592/338.635/338.796/0.044 ms
+```
+
+The two cities are 57° apart, so 338.6 ms makes a planet of 218,000 km, more than five times too big. Amazon's own routers don't give their names, so I ran a trace from a hosting company in Cape Town instead:
+
+```text
+$ globalping mtr dynamodb.sa-east-1.amazonaws.com from "Cape Town+Hevis Co Systems" --packets 5
+...
+Host                                                                   Loss% Drop Rcv   Avg  StDev  Javg
+ 9. AS2914   ce-1-0-0.a00.londen17.uk.bb.gin.ntt.net (212.119.4.248)    0.0%    0   5 145.1    2.1   2.8
+10. AS2914   ae-7.r23.londen12.uk.bb.gin.ntt.net (129.250.6.112)       20.0%    1   4 143.7    0.1   0.2
+11. AS2914   ae-13.r27.asbnva02.us.bb.gin.ntt.net (129.250.2.111)       0.0%    0   5 221.6    3.6   1.6
+12. AS2914   ae-17.a05.asbnva02.us.bb.gin.ntt.net (129.250.5.7)        20.0%    1   4 220.1    0.0   0.0
+...
+21. AS16509  dynamodb.sa-east-1.amazonaws.com (35.71.106.128)           0.0%    0   5 339.4    0.1   0.1
+```
+
+`londen` is London and `asbnva` is Ashburn, Virginia.
+
+<MapCapeTownSaoPaulo>
+Cape Town to São Paulo through London and Virginia, about 23,200 km. The routers between Virginia and Brazil didn't answer, so that part is dotted.
+</MapCapeTownSaoPaulo>
+
+I tried four networks in Cape Town. All four went up to Europe and across to the US east coast before coming down to Brazil. A cable straight across does exist: [SACS](https://en.wikipedia.org/wiki/SACS_(cable_system)) has linked Angola and Brazil since 2018. None of the four used it.
+
+If you run the script, [send me](mailto:athmarios@gmail.com) your city and your smallest number. I'd like to know who gets closest to 40,000 from home.
