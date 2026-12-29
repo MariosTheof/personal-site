@@ -4,15 +4,16 @@ interface Props {
   title: string;
   length: string;
   poster: string;
+  playAt?: string; // how far from the left the play button sits, when the middle covers something
 }
 
-const { id, title, length, poster } = Astro.props;
+const { id, title, length, poster, playAt = "50%" } = Astro.props;
 ---
 
 <figure class="film not-prose">
   <a href={`https://www.youtube.com/watch?v=${id}`} data-film={id} data-title={title} aria-label={`Play the film: ${title}, ${length}`}>
     <img src={poster} alt="" width="1280" height="720" loading="eager" fetchpriority="high" />
-    <span class="play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" /></svg></span>
+    <span class="play" aria-hidden="true" style={`left: ${playAt}`}><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" /></svg></span>
     <span class="length" aria-hidden="true">{length}</span>
   </a>
   <figcaption><slot /></figcaption>
@@ -40,7 +41,7 @@ const { id, title, length, poster } = Astro.props;
   .film a, .film :global(iframe) { display: block; position: relative; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #0a1020; }
   .film a:focus-visible { outline: 3px solid #257de0; outline-offset: 3px; }
   img { display: block; width: 100%; height: 100%; object-fit: cover; }
-  .play { position: absolute; left: 50%; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; background: #ff4526; transition: background-color 0.2s; }
+  .play { position: absolute; top: 50%; width: 72px; height: 72px; margin: -36px 0 0 -36px; border-radius: 50%; background: #ff4526; transition: background-color 0.2s; }
   .film a:hover .play { background: #e02f12; }
   .play svg { display: block; width: 100%; height: 100%; padding: 16px; fill: #fff; }
   .length { position: absolute; right: 12px; bottom: 12px; padding: 2px 8px; background: rgb(4 10 28 / 0.85); color: #fff; font: 600 0.875rem/1.5 Inter, sans-serif; font-variant-numeric: tabular-nums; }
